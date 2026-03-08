@@ -13,6 +13,9 @@ dependencies = [
     "python-dotenv>=1.0.0",
 ]
 
+[project.scripts]
+social-monitor = "social_monitor.cli:main"
+
 [project.optional-dependencies]
 dev = [
     "pytest>=7.0.0",
