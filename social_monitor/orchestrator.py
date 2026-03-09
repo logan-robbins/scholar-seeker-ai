@@ -29,6 +29,14 @@ from .alerter import Alerter
 logger = logging.getLogger(__name__)
 
 
+def _create_feed_watcher(config: MonitorConfig):
+    """Factory: choose between DOM-scraping and Computer Use monitors."""
+    if config.use_computer_use:
+        from .computer_use_monitor import ComputerUseMonitor
+        return ComputerUseMonitor(config)
+    return TwitterFeedWatcher(config)
+
+
 class MonitorOrchestrator:
     """Main orchestrator for the social monitoring service."""
 
@@ -37,7 +45,7 @@ class MonitorOrchestrator:
         ensure_cache_dir()
 
         self.profile_manager = ProfileManager(self.config)
-        self.feed_watcher = TwitterFeedWatcher(self.config)
+        self.feed_watcher = _create_feed_watcher(self.config)
         self.alerter = Alerter(self.config)
 
         self._running = False

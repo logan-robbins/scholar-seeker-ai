@@ -49,6 +49,10 @@ class MonitorConfig:
     # Post age filter - ignore posts older than this many minutes
     max_post_age_minutes: int = 30
 
+    # Computer Use settings (Claude vision-based monitoring)
+    use_computer_use: bool = False  # when True, uses Claude vision instead of DOM scraping
+    computer_use_scroll_pages: int = 1  # how many screenfuls to check per profile
+
     def save(self, path: Optional[Path] = None):
         path = path or DEFAULT_CONFIG_PATH
         path.parent.mkdir(parents=True, exist_ok=True)

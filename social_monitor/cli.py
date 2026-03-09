@@ -72,12 +72,20 @@ def build_parser() -> argparse.ArgumentParser:
                      help="Enable sound alerts")
     mon.add_argument("--max-age", type=int, default=None,
                      help="Max post age in minutes (default: 30)")
+    mon.add_argument("--computer-use", action="store_true",
+                     help="Use Claude vision (computer use) instead of DOM scraping. "
+                          "Works on any platform including LinkedIn.")
+    mon.add_argument("--platforms", type=str, default=None,
+                     help="Comma-separated platforms to monitor (e.g., 'twitter,linkedin')")
 
     # check - single run
     sub.add_parser("check", help="Run a single check cycle and exit")
 
     # login - interactive browser login
-    sub.add_parser("login", help="Open browser to login (saves session for headless use)")
+    login_parser = sub.add_parser("login", help="Open browser to login (saves session for headless use)")
+    login_parser.add_argument("--platform", default="twitter",
+                              choices=["twitter", "linkedin"],
+                              help="Platform to log into (default: twitter)")
 
     # profiles - manage watchlist
     profiles_parser = sub.add_parser("profiles", help="Manage profile watchlist")
@@ -129,6 +137,10 @@ def cmd_monitor(args):
         config.alert_sound = True
     if args.max_age:
         config.max_post_age_minutes = args.max_age
+    if args.computer_use:
+        config.use_computer_use = True
+    if args.platforms:
+        config.platforms = [p.strip() for p in args.platforms.split(",")]
 
     orchestrator = MonitorOrchestrator(config)
     asyncio.run(orchestrator.run_forever())
@@ -145,8 +157,14 @@ def cmd_check(args):
 def cmd_login(args):
     """Interactive login."""
     config = MonitorConfig.load()
-    watcher = TwitterFeedWatcher(config)
-    asyncio.run(watcher.login_interactive())
+    platform = getattr(args, "platform", "twitter")
+    if config.use_computer_use:
+        from .computer_use_monitor import ComputerUseMonitor
+        monitor = ComputerUseMonitor(config)
+        asyncio.run(monitor.login_interactive(platform))
+    else:
+        watcher = TwitterFeedWatcher(config)
+        asyncio.run(watcher.login_interactive())
 
 
 def cmd_profiles(args):
@@ -162,13 +180,27 @@ def cmd_profiles(args):
         print(pm.export_summary())
 
     elif args.profiles_command == "add":
-        handle = args.handle if args.handle.startswith("@") else f"@{args.handle}"
+        handle = args.handle
+        platform = args.platform
+
+        if platform == "twitter":
+            if not handle.startswith("@"):
+                handle = f"@{handle}"
+            profile_url = f"https://x.com/{handle.lstrip('@')}"
+        elif platform == "linkedin":
+            handle = handle.lstrip("@")
+            profile_url = f"https://www.linkedin.com/in/{handle}/"
+        else:
+            if not handle.startswith("@"):
+                handle = f"@{handle}"
+            profile_url = ""
+
         profile = Profile(
             handle=handle,
-            platform=args.platform,
+            platform=platform,
             display_name=args.name,
             follower_count=args.followers,
-            profile_url=f"https://x.com/{handle.lstrip('@')}",
+            profile_url=profile_url,
         )
         if pm.add_profile(profile):
             pm.save()

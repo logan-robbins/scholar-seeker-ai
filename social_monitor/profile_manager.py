@@ -10,6 +10,55 @@ from .models import Profile
 
 logger = logging.getLogger(__name__)
 
+# Curated seed list of high-value AI/ML accounts on LinkedIn
+SEED_PROFILES_LINKEDIN = [
+    Profile(
+        handle="karpathy",
+        platform="linkedin",
+        display_name="Andrej Karpathy",
+        follower_count=900_000,
+        tier=1,
+        tags=["ai", "ml", "openai-alum", "tesla-alum"],
+        profile_url="https://www.linkedin.com/in/andrej-karpathy-9a650716/",
+    ),
+    Profile(
+        handle="andrewyng",
+        platform="linkedin",
+        display_name="Andrew Ng",
+        follower_count=3_500_000,
+        tier=1,
+        tags=["ai", "ml", "coursera", "professor"],
+        profile_url="https://www.linkedin.com/in/andrewyng/",
+    ),
+    Profile(
+        handle="drjimfan",
+        platform="linkedin",
+        display_name="Jim Fan",
+        follower_count=200_000,
+        tier=1,
+        tags=["ai", "nvidia", "researcher"],
+        profile_url="https://www.linkedin.com/in/drjimfan/",
+    ),
+    Profile(
+        handle="chiphuyen",
+        platform="linkedin",
+        display_name="Chip Huyen",
+        follower_count=300_000,
+        tier=1,
+        tags=["ai", "ml", "mlops", "author"],
+        profile_url="https://www.linkedin.com/in/chiphuyen/",
+    ),
+    Profile(
+        handle="sarahguo",
+        platform="linkedin",
+        display_name="Sarah Guo",
+        follower_count=150_000,
+        tier=1,
+        tags=["ai", "vc", "investor"],
+        profile_url="https://www.linkedin.com/in/sarah-guo/",
+    ),
+]
+
 # Curated seed list of high-value AI/ML accounts on Twitter/X
 # These are well-known figures whose posts get massive engagement
 SEED_PROFILES_TWITTER = [
@@ -132,15 +181,27 @@ class ProfileManager:
         self.profiles_path.write_text(json.dumps(data, indent=2))
         logger.info(f"Saved {len(self.profiles)} profiles to {self.profiles_path}")
 
-    def seed_defaults(self):
+    def seed_defaults(self, platforms: Optional[List[str]] = None):
         """Add default seed profiles if watchlist is empty."""
         if self.profiles:
             logger.info(f"Watchlist already has {len(self.profiles)} profiles, skipping seed")
             return
-        for p in SEED_PROFILES_TWITTER:
-            self.add_profile(p)
+
+        platforms = platforms or self.config.platforms
+        added = 0
+
+        if "twitter" in platforms:
+            for p in SEED_PROFILES_TWITTER:
+                if self.add_profile(p):
+                    added += 1
+
+        if "linkedin" in platforms:
+            for p in SEED_PROFILES_LINKEDIN:
+                if self.add_profile(p):
+                    added += 1
+
         self.save()
-        logger.info(f"Seeded {len(SEED_PROFILES_TWITTER)} default profiles")
+        logger.info(f"Seeded {added} default profiles for platforms: {platforms}")
 
     def add_profile(self, profile: Profile) -> bool:
         """Add a profile to the watchlist. Returns True if newly added."""

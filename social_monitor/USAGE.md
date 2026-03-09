@@ -10,28 +10,50 @@ A real-time monitoring service that watches high-value social media accounts and
 │  (tiered polling loop - 60s/180s/300s per tier)     │
 ├──────────┬──────────────────┬───────────────────────┤
 │ Profile  │   Feed Watcher   │      Alerter          │
-│ Manager  │  (Playwright     │  (Desktop, Webhook,   │
-│          │   browser auto)  │   Terminal, Sound,    │
-│          │                  │   Log file)           │
+│ Manager  │  ┌────────────┐  │  (Desktop, Webhook,   │
+│          │  │ DOM Scraper│  │   Terminal, Sound,    │
+│          │  │ (Twitter)  │  │   Log file)           │
+│          │  ├────────────┤  │                       │
+│          │  │Claude Comp.│  │                       │
+│          │  │Use (any    │  │                       │
+│          │  │platform)   │  │                       │
+│          │  └────────────┘  │                       │
 ├──────────┴──────────────────┴───────────────────────┤
 │              Seen Posts Tracker                       │
 │         (deduplication + age filtering)              │
 └─────────────────────────────────────────────────────┘
 ```
 
+### Two Monitoring Modes
+
+| Mode | Platforms | How it works | Cost |
+|------|-----------|-------------|------|
+| **DOM Scraping** (default) | Twitter/X | Playwright reads page DOM with CSS selectors | Free |
+| **Computer Use** | Any (Twitter, LinkedIn, Threads...) | Playwright screenshots → Claude vision extracts posts | API tokens |
+
 ## Quick Start
 
 ### 1. Install dependencies
 
 ```bash
+# Base install (DOM scraping mode, Twitter/X only)
 uv sync
 playwright install chromium
+
+# With Computer Use support (any platform including LinkedIn)
+uv sync --extra computer-use
+playwright install chromium
+export ANTHROPIC_API_KEY="sk-ant-..."
 ```
 
-### 2. Login to Twitter/X (one-time)
+### 2. Login (one-time per platform)
 
 ```bash
+# Login to Twitter/X
 python -m social_monitor login
+
+# Login to LinkedIn (for computer use mode)
+python -m social_monitor login --platform linkedin
 ```
 
 This opens a browser. Log in manually, then press Enter to save the session. All future checks run headlessly using this saved session.
@@ -39,8 +61,14 @@ This opens a browser. Log in manually, then press Enter to save the session. All
 ### 3. Start monitoring
 
 ```bash
-# Continuous monitoring (default)
+# DOM scraping mode — Twitter/X only (default)
 python -m social_monitor monitor
+
+# Computer Use mode — any platform, uses Claude vision
+python -m social_monitor monitor --computer-use
+
+# Monitor both Twitter and LinkedIn
+python -m social_monitor monitor --computer-use --platforms twitter,linkedin
 
 # Single check (good for cron jobs)
 python -m social_monitor check
@@ -114,6 +142,42 @@ python -m social_monitor config set alert_sound true
 | `alert_desktop` | true | OS desktop notifications |
 | `alert_sound` | false | System bell on new posts |
 | `alert_webhook_url` | null | Slack/Discord webhook URL |
+| `use_computer_use` | false | Use Claude vision instead of DOM scraping |
+| `computer_use_scroll_pages` | 1 | Screenfuls to check per profile (computer use mode) |
+
+## Computer Use Mode
+
+Computer Use mode sends screenshots of profile pages to Claude's vision API, which visually reads the feed and extracts structured post data. This is fundamentally different from DOM scraping:
+
+```
+┌──────────┐     screenshot     ┌──────────────┐
+│ Playwright├──────────────────>│  Claude API   │
+│ (Chrome)  │                   │  (vision)     │
+│           │                   │               │
+│ Real      │   structured      │  Reads the    │
+│ browser   │<──────────────────┤  screen like  │
+│ session   │   post JSON       │  a human      │
+└──────────┘                    └──────────────┘
+```
+
+**Why this works for LinkedIn:**
+- LinkedIn's anti-bot detection targets DOM scraping patterns (MutationObserver hooks, rapid element queries, headless browser fingerprints)
+- Computer Use doesn't touch the DOM at all — it reads pixels
+- The browser is a real Chrome session with saved cookies from your manual login
+- To LinkedIn, it looks like a human scrolling their feed
+
+**Trade-offs:**
+- Costs API tokens (~$0.01-0.03 per profile check with Sonnet)
+- Slightly slower (1-2s for vision processing per screenshot)
+- Handles any UI redesign automatically (no selectors to maintain)
+
+```bash
+# Enable computer use mode
+python -m social_monitor monitor --computer-use --platforms twitter,linkedin
+
+# Or set it as default in config
+python -m social_monitor config set use_computer_use true
+```
 
 ## Tiered Polling Strategy
 
